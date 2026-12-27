@@ -1,0 +1,125 @@
+#!/opt/registrar/bin/python3
+"""registrar - Práctica 3 · Parcial 3
+
+Uso:  registrar <PC> <dato>
+      PC = 2 (MongoDB), 3 (SQL Server), 4 (MySQL) o 5 (PostgreSQL)
+
+Inserta un registro en la base de datos del servidor elegido y muestra
+el identificador generado y la IP de origen que vio el servidor.
+"""
+import os
+import socket
+import sys
+from datetime import datetime
+
+CONF = "/etc/registrar.conf"
+
+
+def leer_conf():
+    conf = {}
+    with open(CONF, encoding="utf-8") as f:
+        for linea in f:
+            linea = linea.strip()
+            if linea and not linea.startswith("#") and "=" in linea:
+                k, v = linea.split("=", 1)
+                conf[k.strip()] = v.strip()
+    return conf
+
+
+SERVIDORES = {
+    "2": ("PC2", "MongoDB", "10.33.3.22"),
+    "3": ("PC3", "SQL Server", "10.33.3.23"),
+    "4": ("PC4", "MySQL", "10.33.3.24"),
+    "5": ("PC5", "PostgreSQL", "10.33.3.25"),
+}
+
+
+def ip_local_hacia(ip_destino):
+    """IP de este equipo que se usa para llegar al servidor."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect((ip_destino, 9))
+        return s.getsockname()[0]
+    finally:
+        s.close()
+
+
+def mongo(ip, conf, dato, usuario):
+    from pymongo import MongoClient
+    cli = MongoClient(ip, 27017, serverSelectionTimeoutMS=5000)
+    visto = cli.admin.command("whatsmyuri")["you"].rsplit(":", 1)[0]
+    doc = {"dato": dato, "usuario": usuario, "ip_origen": visto,
+           "fecha": datetime.now()}
+    r = cli.practica3.registros.insert_one(doc)
+    return str(r.inserted_id), visto
+
+
+def sqlserver(ip, conf, dato, usuario):
+    import pymssql
+    cn = pymssql.connect(server=ip, port=1433, user=conf["DB_USER"],
+                         password=conf["DB_PASS"], database="practica3",
+                         login_timeout=8, timeout=10)
+    cur = cn.cursor()
+    cur.execute("INSERT INTO registros (dato, usuario) OUTPUT INSERTED.id, "
+                "INSERTED.ip_origen VALUES (%s, %s)", (dato, usuario))
+    rid, visto = cur.fetchone()
+    cn.commit()
+    cn.close()
+    return rid, visto
+
+
+def mysql(ip, conf, dato, usuario):
+    import pymysql
+    cn = pymysql.connect(host=ip, port=3306, user=conf["DB_USER"],
+                         password=conf["DB_PASS"], database="practica3",
+                         connect_timeout=8)
+    with cn.cursor() as cur:
+        cur.execute("INSERT INTO registros (dato, usuario) VALUES (%s, %s)",
+                    (dato, usuario))
+        rid = cur.lastrowid
+        cur.execute("SELECT ip_origen FROM registros WHERE id=%s", (rid,))
+        visto = cur.fetchone()[0]
+    cn.commit()
+    cn.close()
+    return rid, visto
+
+
+def postgres(ip, conf, dato, usuario):
+    import psycopg2
+    cn = psycopg2.connect(host=ip, port=5432, user=conf["DB_USER"],
+                          password=conf["DB_PASS"], dbname="practica3",
+                          connect_timeout=8)
+    with cn, cn.cursor() as cur:
+        cur.execute("INSERT INTO registros (dato, usuario) VALUES (%s, %s) "
+                    "RETURNING id, host(ip_origen)", (dato, usuario))
+        rid, visto = cur.fetchone()
+    cn.close()
+    return rid, visto
+
+
+FUNCIONES = {"2": mongo, "3": sqlserver, "4": mysql, "5": postgres}
+
+
+def main():
+    if len(sys.argv) < 3 or sys.argv[1] not in SERVIDORES:
+        print(__doc__.strip())
+        sys.exit(1)
+    pc = sys.argv[1]
+    dato = " ".join(sys.argv[2:])
+    nombre, motor, ip = SERVIDORES[pc]
+    conf = leer_conf()
+    usuario = conf.get("CLIENTE", socket.gethostname())
+    print(f"{usuario} ({ip_local_hacia(ip)}) -> {nombre} {motor} {ip}")
+    try:
+        rid, visto = FUNCIONES[pc](ip, conf, dato, usuario)
+    except Exception as e:  # mensaje claro en la terminal
+        print(f"ERROR: no se pudo registrar en {nombre}: {e}")
+        sys.exit(2)
+    print(f"Registro guardado en {nombre} ({motor})")
+    print(f"  id         : {rid}")
+    print(f"  dato       : {dato}")
+    print(f"  IP origen  : {visto}")
+
+
+if __name__ == "__main__":
+    main()

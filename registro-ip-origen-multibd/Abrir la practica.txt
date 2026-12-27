@@ -1,0 +1,74 @@
+Práctica 3 · Parcial 3
+======================
+
+QUÉ PIDE EL PROFESOR (audio en transcripcion-audio.txt)
+- PC2: MongoDB sobre Windows.     PC3: SQL Server sobre Windows.
+- PC4: MySQL sobre Ubuntu.        PC5: PostgreSQL sobre Linux.
+- Usuario 1 registra en PC2 y PC5.  Usuario 2 registra en PC3 y PC4.
+- Mostrar el registro guardado con la IP de origen de quien lo capturó.
+
+EQUIPOS (red 10.33.3.0/24)
+  Usuario 1      10.33.3.11   Ubuntu (cliente)                VM P3-Usuario1
+  PC1/Usuario 2  10.33.3.12   Ubuntu (cliente)                VM P3-Usuario2
+  PC2            10.33.3.22   Windows Server 2022 + MongoDB 7.0           VM P3-PC2-MongoDB
+  PC3            10.33.3.23   Windows Server 2022 + SQL Server 2025 Express VM P3-PC3-SQLServer
+  PC4            10.33.3.24   Ubuntu + MySQL                  VM P3-PC4-MySQL
+  PC5            10.33.3.25   Ubuntu + PostgreSQL             VM P3-PC5-PostgreSQL
+Usuarios y contraseña: D:\P3-Practica\CREDENCIALES.txt
+(Linux: usuario "redes"; Windows: "Administrator"; bases de datos: usuario "practica", base "practica3", tabla "registros").
+
+CÓMO ABRIRLA
+1. Abre GNS3 y el proyecto «Practica 3 - Parcial 3.gns3».
+   Ya NO hace falta la GNS3 VM (GNS3-Red): ningún nodo la usa desde que PC2 pasó a Windows.
+2. Botón ▶ (Start all nodes). Las Linux arrancan en ~1 min; las dos Windows tardan 5-10 min.
+3. Para ver la pantalla de cada máquina: VirtualBox → selecciona la VM → botón "Mostrar" (Show).
+   Las Linux también se abren por SSH desde PowerShell, por ejemplo:  ssh -p 2211 redes@127.0.0.1
+   (2211 Usuario 1, 2212 Usuario 2, 2224 PC4, 2225 PC5).
+
+DEMOSTRACIÓN
+En la terminal de Usuario 1:
+   registrar 2 "Mi registro en MongoDB"
+   registrar 5 "Mi registro en PostgreSQL"
+En la terminal de Usuario 2:
+   registrar 3 "Mi registro en SQL Server"
+   registrar 4 "Mi registro en MySQL"
+Cada comando muestra el id, el dato y la "IP origen" (10.33.3.11 o 10.33.3.12).
+La IP NO la manda el cliente: la anota el propio servidor con la dirección de la conexión
+(MySQL: trigger con USER(); PostgreSQL: inet_client_addr(); SQL Server:
+CONNECTIONPROPERTY('client_net_address'); MongoDB: comando whatsmyuri).
+
+Para ver la tabla en cada servidor:
+   PC4 y PC5 (Linux):      ver-registros
+   PC2 y PC3 (Windows):    abre cmd o PowerShell y escribe  ver-registros
+Ya hay un registro de prueba en cada base (hecho el 29/11 desde GNS3); puedes dejarlo o agregar más.
+
+TECLADO
+Todas las máquinas usan teclado Latinoamericano. Si al escribir la contraseña sale "Login incorrect",
+revisa que el guion "-" salga como guion (en teclado de EE. UU. sale en otra tecla).
+En Windows, si escribe símbolos raros: Windows + Barra espaciadora cambia el teclado.
+
+IMPORTANTE: PC2 y PC3 deben tener 2 CPUs en VirtualBox (Configuración → Sistema → Procesador).
+Con 1 sola CPU Windows se cuelga en el logo en esta computadora; con 2 arranca en ~1 minuto.
+
+SI ALGO NO RESPONDE
+- Primero haz ping a la IP (desde Usuario 1/2:  ping 10.33.3.22).
+- Si la computadora se suspendió con todo encendido, en GNS3 pulsa ■ (Stop all nodes) y luego ▶.
+- Si una Windows se queda en el logo más de 10 min (sin la ruedita girando): en GNS3, clic derecho
+  en ese nodo → Stop, y luego → Start. Hazlo con UNA Windows a la vez.
+  Si sale "Choose an option", elige "Continue".
+- Si la GNS3 VM se enciende sola al abrir GNS3, puedes apagarla: ningún nodo la usa y le quita CPU a las Windows.
+- Si el ping responde pero registrar falla, el servicio aún no arranca. En esa Windows, en PowerShell:
+     PC2:  Start-Service MongoDB
+     PC3:  Start-Service MSSQLSERVER
+- Cierra el proyecto o apaga los nodos desde GNS3 con calma: apaga las VMs con la señal ACPI.
+
+SCRIPTS (carpeta scripts-configuracion) — con ellos se construyó todo y sirven para explicar la práctica
+  comun.sh          nombre del equipo e IP fija en la 2.ª tarjeta (Linux)
+  pc4_mysql.sh      MySQL + usuario, tabla y trigger de IP de origen
+  pc5_postgresql.sh PostgreSQL + pg_hba para 10.33.3.0/24, tabla con inet_client_addr()
+  pc2_mongodb.ps1   IP fija, firewall 27017 y MongoDB como servicio de Windows
+  pc3_sqlserver.ps1 IP fija, firewall 1433, instalación de SQL Server Express, base y tabla
+  cliente.sh / registrar   comando "registrar" de los clientes (Python: pymongo, pymssql, pymysql, psycopg2)
+
+Cada VM tiene 2 tarjetas: la 1 es NAT de VirtualBox (internet/administración) y la 2 es la que conecta GNS3.
+Respaldo del proyecto con PC2 en Docker: «Practica 3 - Parcial 3 (respaldo PC2 docker).gns3.bak».
